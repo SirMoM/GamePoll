@@ -13,7 +13,7 @@ What a Poll is about, identified by the Discord role it pings (with per-game set
 _Avoid_: role (the role is how a Game is addressed, not the Game itself)
 
 **Player**:
-A Discord user who has answered a Poll, either on its Roster or its Backup.
+A Discord user who has answered a Poll, either on its Roster or its Backup. Identified by their Discord user id; their username and display name are cached and overwritten on every Answer change.
 
 **Roster**:
 The Players on a Poll who committed to play ("Bin dabei").
