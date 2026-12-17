@@ -39,7 +39,7 @@ describe("late click", () => {
 });
 
 describe("ignored clicks", () => {
-    test("a click on a Closed Poll changes nothing and edits nothing", async () => {
+    test("a click on a Closed Poll changes no data and only re-sends the disabled buttons", async () => {
         const { service, store, clock, gateway, poll } = await setup();
         clock.advance(3 * HOUR);
         await service.answerClick({ messageId: poll.messageId, user: user("Anna"), button: "roster" });
@@ -49,9 +49,23 @@ describe("ignored clicks", () => {
 
         await service.answerClick({ messageId: poll.messageId, user: user("Ben"), button: "backup" });
 
+        assert.equal(gateway.calls.length, callsBefore + 1);
+        assert.equal(gateway.calls[callsBefore].kind, "edit");
+        assert.ok(gateway.lastRender().buttons.every((b) => b.disabled));
+        assert.deepEqual(store.answers(poll.messageId), []);
+        assert.deepEqual(store.answerEvents(poll.messageId), []);
+        assert.equal(store.getPoll(poll.messageId)?.closedAt, closedAt);
+    });
+
+    test("a click on a Poll Closed as deleted edits nothing", async () => {
+        const { service, store, gateway, poll } = await setup();
+        await service.messageDeleted(poll.messageId);
+        const callsBefore = gateway.calls.length;
+
+        await service.answerClick({ messageId: poll.messageId, user: user("Ben"), button: "roster" });
+
         assert.equal(gateway.calls.length, callsBefore);
         assert.deepEqual(store.answers(poll.messageId), []);
-        assert.equal(store.getPoll(poll.messageId)?.closedAt, closedAt);
     });
 
     test("a click on a message with no Poll row changes nothing", async () => {

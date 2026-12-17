@@ -109,7 +109,11 @@ export class PollService {
 
     async answerClick(input: AnswerClickInput): Promise<void> {
         const poll = this.store.getPoll(input.messageId);
-        if (!poll || poll.closedAt !== null) return;
+        if (!poll) return;
+        if (poll.closedAt !== null) {
+            await this.repairClosedButtons(poll);
+            return;
+        }
         const now = this.clock.now();
         if (isExpired(poll, now)) {
             await this.closePoll(poll, "expired");
@@ -147,6 +151,15 @@ export class PollService {
         }
     }
 
+    /**
+     * A click on a Closed Poll changes no data, but re-sends its disabled buttons:
+     * a close edit that failed twice left them enabled, and this repairs it.
+     */
+    private async repairClosedButtons(poll: Poll): Promise<void> {
+        if (poll.closedReason === "deleted") return;
+        await this.editWithRetry(poll);
+    }
+
     /** Restores the previous Answer and deletes the click's event row: the only exception to append-only. */
     private undoClick(messageId: string, userId: string, previous: Answer | null, eventId: number): void {
         this.store.transaction(() => {
@@ -159,7 +172,9 @@ export class PollService {
     /**
      * Edits the Poll message with one retry; a second failure propagates.
      * A message that is gone (404) soft-closes the Poll as `deleted` instead
-     * (a Poll that is already Closed keeps its reason).
+     * (a Poll that is already Closed keeps its reason). During a click the
+     * Answer and its event row are deliberately kept, not undone: nobody can
+     * see a deleted message, so there is nothing to keep consistent with.
      */
     private async editWithRetry(poll: Poll): Promise<void> {
         for (let attempt = 1; ; attempt++) {
@@ -176,23 +191,33 @@ export class PollService {
         }
     }
 
-    /** Creator or Manage Messages only, open Polls only; anything else is silently ignored. */
+    /**
+     * Creator or Manage Messages only, open Polls only; anything else is silently ignored.
+     * A Poll past its Expiry that the sweep has not reached yet closes as `expired`.
+     */
     async cancel(input: CancelInput): Promise<void> {
         const poll = this.store.getPoll(input.messageId);
         if (!poll) return;
         if (poll.creatorId !== input.userId && !input.canManageMessages) return;
-        await this.closePoll(poll, "cancelled");
+        await this.closePoll(poll, isExpired(poll, this.clock.now()) ? "expired" : "cancelled");
     }
 
     /**
      * Closes every expired open Poll and disables its buttons. Runs every
      * SWEEP_INTERVAL_MS and once at boot; late clicks are checked on their own,
-     * so correctness never depends on it.
+     * so correctness never depends on it. One Poll's failure does not stop the
+     * rest; failures are thrown together at the end.
      */
     async sweep(): Promise<void> {
+        const failures: unknown[] = [];
         for (const poll of this.store.expiredOpenPolls(this.clock.now())) {
-            await this.closePoll(poll, "expired");
+            try {
+                await this.closePoll(poll, "expired");
+            } catch (error) {
+                failures.push(error);
+            }
         }
+        if (failures.length > 0) throw new AggregateError(failures, `sweep: ${failures.length} Poll(s) failed to close cleanly`);
     }
 
     /** Soft-closes the Poll of a deleted message as `deleted`; its rows are kept. */

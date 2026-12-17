@@ -2,6 +2,7 @@ import { logger as LOG } from "../logging/Logger";
 
 /** Readable one-liner for the journal: the stack if there is one. */
 export function describeError(error: unknown): string {
+    if (error instanceof AggregateError) return [error.message, ...error.errors.map(describeError)].join("\n");
     return error instanceof Error ? error.stack ?? error.message : String(error);
 }
 

@@ -55,7 +55,7 @@ describe("failed message edit", () => {
         assert.deepEqual(store.answerEvents(poll.messageId), []);
     });
 
-    test("an edit that finds the message gone (404) soft-closes the Poll as deleted, without retrying", async () => {
+    test("an edit that finds the message gone (404) soft-closes the Poll as deleted, without retrying, and the click's Answer stays", async () => {
         const { service, store, clock, gateway, poll } = await setup();
         const alice = user("Alice");
         gateway.messageGone();
@@ -67,6 +67,9 @@ describe("failed message edit", () => {
         const closed = store.getPoll(poll.messageId);
         assert.equal(closed?.closedReason, "deleted");
         assert.equal(closed?.closedAt, clock.now());
+        // Deliberately not undone: nobody can see a deleted message.
+        assert.equal(store.getAnswer(poll.messageId, alice.id)?.status, "roster");
+        assert.equal(store.answerEvents(poll.messageId).length, 1);
     });
 });
 
@@ -91,5 +94,37 @@ describe("failed close edit", () => {
 
         assert.equal(gateway.edits.length, 1);
         assert.equal(store.getPoll(poll.messageId)?.closedReason, "cancelled");
+    });
+});
+
+describe("close edits that keep failing", () => {
+    test("one Poll whose close edit fails does not stop the sweep from closing the others", async () => {
+        const { service, store, clock, gateway, poll: first } = await setup();
+        const second = await service.createPoll({ guildId: "g1", channelId: "c1", roleId: ROLE_ID, creatorId: "c", startText: "20:00" });
+        clock.advance(24 * HOUR);
+        gateway.failEdits(2);
+
+        await assert.rejects(service.sweep());
+
+        assert.equal(store.getPoll(first.messageId)?.closedReason, "expired");
+        assert.equal(store.getPoll(second.messageId)?.closedReason, "expired");
+        const last = gateway.edits[gateway.edits.length - 1];
+        assert.equal(last.messageId, second.messageId);
+        assert.ok(last.render.buttons.every((b) => b.disabled));
+    });
+
+    test("a Poll Closed in the store whose buttons stayed enabled gets them disabled by the next click", async () => {
+        const { service, store, clock, gateway, poll } = await setup();
+        clock.advance(24 * HOUR);
+        gateway.failEdits(2);
+        await assert.rejects(service.sweep());
+        const callsBefore = gateway.calls.length;
+
+        await service.answerClick({ messageId: poll.messageId, user: user("Anna"), button: "roster" });
+
+        assert.equal(gateway.calls.length, callsBefore + 1);
+        assert.ok(gateway.lastRender().buttons.every((b) => b.disabled));
+        assert.deepEqual(store.answers(poll.messageId), []);
+        assert.equal(store.getPoll(poll.messageId)?.closedReason, "expired");
     });
 });

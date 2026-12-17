@@ -77,6 +77,20 @@ describe("cancel", () => {
         });
     }
 
+    test("cancelling a Poll past its Expiry that the sweep has not reached closes it as expired", async () => {
+        const { service, store, clock, gateway, poll } = await setup();
+        clock.set(poll.expiresAt! + 60_000);
+
+        await service.cancel({ messageId: poll.messageId, userId: CREATOR, canManageMessages: false });
+
+        const stored = store.getPoll(poll.messageId);
+        assert.equal(stored?.closedReason, "expired");
+        assert.equal(stored?.closedAt, clock.now());
+        const render = gateway.lastRender();
+        assert.ok(render.buttons.every((b) => b.disabled));
+        assert.doesNotMatch(JSON.stringify(render.embed), /Abgesagt/);
+    });
+
     test("cancelling twice edits the message only once", async () => {
         const { service, gateway, poll } = await setup();
 
