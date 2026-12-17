@@ -1,70 +1,47 @@
-import { ButtonInteraction, ChatInputCommandInteraction, Client, EmbedBuilder, EmbedField, Interaction, Message, MessageFlags, MessageMentions, User } from "discord.js";
-import { Command, Commands } from "./command/Command";
-import { backupButtonCustomId, imInButtonCustomId, manageRoster } from "./command/GamePoll";
-import { getGameConfigFromTag } from "./config/GamesConfig";
+import { ButtonInteraction, ChatInputCommandInteraction, Client, Events, GuildMember, Interaction } from "discord.js";
+import { Commands } from "./command/Command";
 import { logger as LOG } from "./logging/Logger";
+import { buttonFromCustomId } from "./poll/buttons";
+import { PollService } from "./poll/PollService";
 
-export default (client: Client): void => {
-    client.on("interactionCreate", async (interaction: Interaction) => {
+/** Thin dispatch: translate interactions into Poll service calls and acknowledge them. */
+export default (client: Client, service: PollService): void => {
+    client.on(Events.InteractionCreate, (interaction: Interaction) => void dispatch(interaction, service));
+};
+
+async function dispatch(interaction: Interaction, service: PollService): Promise<void> {
+    try {
         if (interaction.isChatInputCommand()) {
             LOG.info(`Handle slash-Command ${interaction.commandName}`);
-            await handleSlashCommand(client, interaction);
+            await handleSlashCommand(interaction, service);
         } else if (interaction.isButton()) {
             LOG.info(`Handle button ${interaction.customId}`);
-            await handleButtonInteraction(client, interaction);
+            await handleButton(interaction, service);
         }
+    } catch (error) {
+        LOG.error(error instanceof Error ? error.stack ?? error.message : String(error));
+    }
+}
+
+async function handleSlashCommand(interaction: ChatInputCommandInteraction, service: PollService): Promise<void> {
+    const command = Commands.find((c) => c.name === interaction.commandName);
+    if (!command) return;
+    await command.run(interaction, service);
+}
+
+async function handleButton(interaction: ButtonInteraction, service: PollService): Promise<void> {
+    await interaction.deferUpdate();
+    const button = buttonFromCustomId(interaction.customId);
+    if (!button) return;
+    const member = interaction.member;
+    await service.answerClick({
+        messageId: interaction.message.id,
+        user: {
+            id: interaction.user.id,
+            username: interaction.user.username,
+            // server nickname, else global name (else username)
+            displayName: member instanceof GuildMember ? member.displayName : interaction.user.displayName
+        },
+        button
     });
-};
-
-const handleSlashCommand = async (
-    client: Client,
-    interaction: ChatInputCommandInteraction
-): Promise<void> => {
-    const slashCommand: Command | undefined = Commands.find(
-        (c) => c.name === interaction.commandName
-    );
-    if (!slashCommand) {
-        interaction
-            .followUp({ content: "An error has occurred" })
-            .catch((error: Error) => {
-                console.log(error);
-            });
-        return;
-    }
-
-    await interaction.deferReply();
-
-    slashCommand.run(client, interaction);
-};
-
-async function handleButtonInteraction(client: Client, interaction: ButtonInteraction) {
-    if (!(interaction.customId === imInButtonCustomId || interaction.customId === backupButtonCustomId)) {
-        interaction.reply({ flags: MessageFlags.Ephemeral, content: "An error has occurred" })
-            .catch((error) => {
-                LOG.error(error);
-            });
-        return;
-    }
-
-    const message: Message = interaction.message as Message;
-    const roleID: string | undefined = message.content.match(MessageMentions.RolesPattern)?.groups?.id
-    if (roleID == undefined) throw Error("Could not find role in Embed content")
-    LOG.info("Role ID from message: " + roleID)
-    const fields = manageRoster(
-        interaction.customId,
-        interaction.member?.user as User,
-        interaction.message.embeds[0].fields as EmbedField[],
-        getGameConfigFromTag(roleID)
-    );
-    
-
-    const embBuilder = EmbedBuilder.from(message.embeds[0]);
-    embBuilder.setFields(fields)
-
-    if (interaction.customId == backupButtonCustomId)
-        embBuilder.setFooter(
-            { text: `${interaction.member?.user.username ?? "MN33"} sucked!`}
-        );
-
-    await interaction.update({ embeds: [embBuilder] });
 }

@@ -1,8 +1,9 @@
-import { ChatInputCommandInteraction, ChatInputApplicationCommandData, Client } from "discord.js";
+import { ChatInputApplicationCommandData, ChatInputCommandInteraction } from "discord.js";
+import { PollService } from "../poll/PollService";
 import { GamePoll } from "./GamePoll";
 
 export interface Command extends ChatInputApplicationCommandData {
-    run: (client: Client, interaction: ChatInputCommandInteraction) => void;
+    run: (interaction: ChatInputCommandInteraction, service: PollService) => Promise<void>;
 }
 
 export const Commands: Command[] = [GamePoll];
