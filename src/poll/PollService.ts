@@ -104,11 +104,12 @@ export class PollService {
     }
 
     private render(poll: Poll): PollRender {
-        return renderPoll({
-            poll,
-            answers: poll.messageId ? this.store.answers(poll.messageId) : [],
-            game: this.games(poll.roleId),
-            title: this.title
-        });
+        const answers = poll.messageId ? this.store.answers(poll.messageId) : [];
+        const players = new Map<string, Player>();
+        for (const a of answers) {
+            const p = this.store.getPlayer(a.userId);
+            if (p) players.set(p.userId, p);
+        }
+        return renderPoll({ poll, answers, players, game: this.games(poll.roleId), title: this.title, now: this.clock.now() });
     }
 }

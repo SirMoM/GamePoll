@@ -21,9 +21,21 @@ export interface RenderedButton {
     disabled: boolean;
 }
 
+/** What the banner image shows; the gateway draws it (src/discord/banner.ts). */
+export interface BannerSpec {
+    game: string;
+    /** Large time: German HH:MM when the Start time was recognized, else the Start text as written. */
+    time: string;
+    /** "in 2 Stunden", counted at render time; null without a recognized Start time. */
+    relative: string | null;
+    color: string;
+}
+
 /** A complete, discord.js-free description of a Poll message. */
 export interface PollRender {
     content: string;
+    /** Sent once as a PNG attachment above the embed; edits keep the original. */
+    banner: BannerSpec;
     allowedMentions: { roles: string[] };
     embed: {
         title: string;
@@ -31,6 +43,8 @@ export interface PollRender {
         thumbnail: string | null;
         fields: RenderedField[];
         footer: string | null;
+        /** Epoch ms shown after the footer, in each viewer's local time (the Expiry). */
+        timestamp: number | null;
     };
     buttons: RenderedButton[];
 }
