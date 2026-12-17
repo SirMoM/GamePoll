@@ -1,5 +1,6 @@
 import { ButtonInteraction, ChatInputCommandInteraction, Client, Events, GuildMember, Interaction } from "discord.js";
 import { Commands } from "./command/Command";
+import { isPollModal, submitPollModal, suggestTimes } from "./command/pollModal";
 import { logger as LOG } from "./logging/Logger";
 import { buttonFromCustomId } from "./poll/buttons";
 import { PollService } from "./poll/PollService";
@@ -14,6 +15,11 @@ async function dispatch(interaction: Interaction, service: PollService): Promise
         if (interaction.isChatInputCommand()) {
             LOG.info(`Handle slash-Command ${interaction.commandName}`);
             await handleSlashCommand(interaction, service);
+        } else if (interaction.isAutocomplete()) {
+            if (interaction.commandName === "gp") await suggestTimes(interaction);
+        } else if (interaction.isModalSubmit()) {
+            LOG.info(`Handle modal ${interaction.customId}`);
+            if (isPollModal(interaction.customId)) await submitPollModal(interaction, service);
         } else if (interaction.isButton()) {
             LOG.info(`Handle button ${interaction.customId}`);
             await handleButton(interaction, service);
