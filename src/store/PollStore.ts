@@ -53,10 +53,7 @@ export class PollStore {
         return row ? toPoll(row) : null;
     }
 
-    /**
-     * Closes an open Poll. Returns false if it was already Closed, so the first
-     * closed_reason wins (an expired or deleted Poll stays so).
-     */
+    /** Closes an open Poll. Returns false (and changes nothing) if it was already Closed. */
     closePoll(messageId: string, reason: ClosedReason, at: number): boolean {
         const result = this.db
             .prepare("UPDATE poll SET closed_at = ?, closed_reason = ? WHERE message_id = ? AND closed_at IS NULL")
