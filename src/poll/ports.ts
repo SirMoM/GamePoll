@@ -34,7 +34,7 @@ export interface BannerSpec {
 /** A complete, discord.js-free description of a Poll message. */
 export interface PollRender {
     content: string;
-    /** Sent once as a PNG attachment above the embed; edits keep the original. */
+    /** A PNG attachment above the embed, re-rendered and replaced on every edit. */
     banner: BannerSpec;
     allowedMentions: { roles: string[] };
     embed: {
@@ -61,7 +61,7 @@ export interface DiscordGateway {
     /** Posts a new Poll message and returns its message id. */
     sendPoll(channelId: string, render: PollRender): Promise<string>;
     /**
-     * Replaces the Poll message's embed and buttons (content and ping are left alone).
+     * Replaces the Poll message's banner, embed and buttons (content and ping are left alone).
      * Throws MessageGoneError if the message was deleted; any other error counts as transient.
      */
     editPoll(channelId: string, messageId: string, render: PollRender): Promise<void>;

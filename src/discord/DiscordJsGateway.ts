@@ -24,7 +24,6 @@ export class DiscordJsGateway implements DiscordGateway {
         if (!channel.isDMBased()) await assertRolesPing(channel, render.allowedMentions.roles);
         // The banner is a plain attachment, never referenced by the embed: an embed image would
         // sit below the fields, an unreferenced attachment shows between content and embed.
-        // Edits leave it alone (they omit `attachments`, which keeps existing files).
         const files = await bannerFiles(render);
         const message = await channel.send({
             content: render.content,
@@ -40,7 +39,11 @@ export class DiscordJsGateway implements DiscordGateway {
         try {
             const channel = await this.client.channels.fetch(channelId);
             if (!channel?.isTextBased()) throw new Error(`Channel ${channelId} is not text based`);
-            await channel.messages.edit(messageId, { embeds: [embedOf(render)], components: [buttonsOf(render)] });
+            // The banner's relative time goes stale, so every edit re-renders it and replaces the
+            // old file (`attachments: []` drops it). A failed render keeps the old banner instead.
+            const files = await bannerFiles(render);
+            const banner = files.length > 0 ? { attachments: [], files } : {};
+            await channel.messages.edit(messageId, { embeds: [embedOf(render)], components: [buttonsOf(render)], ...banner });
         } catch (error) {
             // 404: Unknown Message, or the whole channel is gone.
             if (error instanceof DiscordAPIError && error.status === 404) throw new MessageGoneError(messageId);
@@ -94,7 +97,7 @@ async function bannerFiles(render: PollRender): Promise<AttachmentBuilder[]> {
     try {
         return [new AttachmentBuilder(await renderBanner(render.banner), { name: "banner.png" })];
     } catch (e) {
-        LOG.error(`Banner render failed, sending the Poll without it: ${e instanceof Error ? e.message : e}`);
+        LOG.error(`Banner render failed, the message goes out without a new banner: ${e instanceof Error ? e.message : e}`);
         return [];
     }
 }
