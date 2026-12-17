@@ -9,6 +9,7 @@ import {
     MessageFlags
 } from "discord.js";
 import { Commands, ContextMenuCommands } from "./command/Command";
+import { isPollModal, submitPollModal, suggestTimes } from "./command/pollModal";
 import { catchAndLog, describeError } from "./errors/catchPoint";
 import { logger as LOG } from "./logging/Logger";
 import { buttonFromCustomId } from "./poll/buttons";
@@ -40,6 +41,11 @@ async function route(interaction: Interaction, service: PollService): Promise<vo
     if (interaction.isChatInputCommand()) {
         LOG.info(`Handle slash-Command ${interaction.commandName}`);
         await handleSlashCommand(interaction, service);
+    } else if (interaction.isAutocomplete()) {
+        if (interaction.commandName === "gp") await suggestTimes(interaction);
+    } else if (interaction.isModalSubmit()) {
+        LOG.info(`Handle modal ${interaction.customId}`);
+        if (isPollModal(interaction.customId)) await submitPollModal(interaction, service);
     } else if (interaction.isMessageContextMenuCommand()) {
         LOG.info(`Handle context menu ${interaction.commandName}`);
         await handleContextMenu(interaction, service);

@@ -1,8 +1,11 @@
 import { GameConfig } from "../config/GamesConfig";
+import poems from "../config/poem.json";
+import quotes from "../config/quotes.json";
 import { PollStore } from "../store/PollStore";
 import { Clock, DiscordGateway, MessageGoneError, PollRender } from "./ports";
 import { nextAnswer } from "./answerRules";
 import { renderPoll } from "./render";
+import { DEFAULT_START_TEXT, parseStartTime } from "./startTime";
 import { Answer, AnswerStatus, ClosedReason, Player, Poll } from "./types";
 
 /** Game config by role id, read live on every render and click. */
@@ -22,8 +25,15 @@ export interface CreatePollInput {
     channelId: string;
     roleId: string;
     creatorId: string;
+    /** Free text as written; empty means 20:00. */
     startText: string;
     backupOnly?: boolean;
+    /** Appends a random poem to the message text (creation only). */
+    poem?: boolean;
+    /** Appends a random Lynn quote to the message text (creation only). */
+    lynn?: boolean;
+    /** Hours until Expiry; null = never. Defaults to 3. */
+    expiresAfterHours?: number | null;
 }
 
 export interface AnswerClickInput {
@@ -41,6 +51,10 @@ export interface CancelInput {
 }
 
 const HOUR = 60 * 60 * 1000;
+
+function pick(texts: string[]): string {
+    return texts[Math.floor(Math.random() * texts.length)];
+}
 export const DEFAULT_EXPIRY_MS = 3 * HOUR;
 export const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -66,21 +80,28 @@ export class PollService {
 
     async createPoll(input: CreatePollInput): Promise<Poll> {
         const now = this.clock.now();
+        const startText = input.startText.trim() || DEFAULT_START_TEXT;
+        const startAt = parseStartTime(startText, now);
+        const hours = input.expiresAfterHours;
+        const expiresAfter = hours === undefined ? DEFAULT_EXPIRY_MS : hours === null ? null : hours * HOUR;
         const draft: Poll = {
             messageId: "",
             guildId: input.guildId,
             channelId: input.channelId,
             roleId: input.roleId,
             creatorId: input.creatorId,
-            startText: input.startText,
-            startAt: null,
-            expiresAt: now + DEFAULT_EXPIRY_MS,
+            startText,
+            startAt,
+            expiresAt: expiresAfter === null ? null : (startAt ?? now) + expiresAfter,
             backupOnly: input.backupOnly ?? false,
             createdAt: now,
             closedAt: null,
             closedReason: null
         };
-        const messageId = await this.gateway.sendPoll(input.channelId, this.render(draft));
+        const render = this.render(draft);
+        const extras = [input.poem && pick(poems), input.lynn && pick(quotes)].filter((t): t is string => !!t);
+        const content = [render.content, ...extras].join("\n\n");
+        const messageId = await this.gateway.sendPoll(input.channelId, { ...render, content });
         const poll = { ...draft, messageId };
         this.store.insertPoll(poll);
         return poll;

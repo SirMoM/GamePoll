@@ -11,7 +11,7 @@ async function setup() {
         channelId: CHANNEL,
         roleId: ROLE_ID,
         creatorId: "creator",
-        startText: "20:00"
+        startText: "heute Abend"
     });
     return { ...ctx, poll };
 }
@@ -69,7 +69,7 @@ describe("sweep", () => {
     test("closes expired open Polls as expired and disables their buttons, leaving the rest open", async () => {
         const { service, store, clock, gateway, poll: old } = await setup();
         clock.advance(2 * HOUR);
-        const fresh = await service.createPoll({ guildId: "g1", channelId: CHANNEL, roleId: ROLE_ID, creatorId: "c", startText: "21:00" });
+        const fresh = await service.createPoll({ guildId: "g1", channelId: CHANNEL, roleId: ROLE_ID, creatorId: "c", startText: "später" });
         clock.advance(HOUR);
         const callsBefore = gateway.calls.length;
 

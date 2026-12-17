@@ -13,13 +13,13 @@ describe("create Poll", () => {
     test("sends the Poll message pinging the role and persists the Poll with a 3h Expiry", async () => {
         const { service, store, clock, gateway } = makeService();
 
-        const poll = await service.createPoll(createInput());
+        const poll = await service.createPoll(createInput({ startText: "später" }));
 
         assert.equal(gateway.sends.length, 1);
         const sent = gateway.sends[0];
         assert.equal(sent.channelId, CHANNEL);
         assert.match(sent.render.content, new RegExp(`<@&${ROLE_ID}>`));
-        assert.match(sent.render.content, /20:00/);
+        assert.match(sent.render.content, /später/);
         assert.deepEqual(sent.render.allowedMentions, { roles: [ROLE_ID] });
 
         const stored = store.getPoll(sent.messageId);
