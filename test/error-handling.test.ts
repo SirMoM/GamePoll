@@ -73,7 +73,7 @@ describe("failed message edit", () => {
 describe("failed close edit", () => {
     test("disabling the buttons of a swept Poll is retried once when the edit fails", async () => {
         const { service, store, clock, gateway, poll } = await setup();
-        clock.advance(3 * HOUR);
+        clock.advance(24 * HOUR);
         gateway.failEdits(1);
 
         await service.sweep();
