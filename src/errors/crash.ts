@@ -28,8 +28,10 @@ export async function dmOwner(text: string, token: string, userId: string): Prom
 /**
  * Anything that escapes the two catch points ends here: log, DM `ALERT_USER_ID`,
  * exit non-zero and let systemd restart the bot. SIGTERM/SIGINT exit cleanly.
+ * Installed before boot, so a failing store open or migration also alerts;
+ * `client` is read lazily because it does not exist yet at that point.
  */
-export function installCrashHandler(client: Client): void {
+export function installCrashHandler(client: () => Client | undefined): void {
     let exiting = false;
 
     const crash = (reason: string) => (error: unknown) => {
@@ -46,7 +48,7 @@ export function installCrashHandler(client: Client): void {
         if (exiting) return;
         exiting = true;
         LOG.info(`${signal}: shutting down`);
-        void client.destroy().finally(() => process.exit(0));
+        void Promise.resolve(client()?.destroy()).finally(() => process.exit(0));
     };
 
     process.on("uncaughtException", crash("uncaughtException"));
