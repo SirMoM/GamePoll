@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { describe, test } from "node:test";
-import { makeService, ROLE_ID, user } from "./helpers/fakes";
+import { HOUR, makeService, ROLE_ID, user } from "./helpers/fakes";
 
 async function setup() {
     const ctx = makeService();
@@ -67,5 +67,29 @@ describe("failed message edit", () => {
         const closed = store.getPoll(poll.messageId);
         assert.equal(closed?.closedReason, "deleted");
         assert.equal(closed?.closedAt, clock.now());
+    });
+});
+
+describe("failed close edit", () => {
+    test("disabling the buttons of a swept Poll is retried once when the edit fails", async () => {
+        const { service, store, clock, gateway, poll } = await setup();
+        clock.advance(3 * HOUR);
+        gateway.failEdits(1);
+
+        await service.sweep();
+
+        assert.equal(store.getPoll(poll.messageId)?.closedReason, "expired");
+        assert.equal(gateway.edits.length, 2);
+        assert.ok(gateway.lastRender().buttons.every((b) => b.disabled));
+    });
+
+    test("a close edit that finds the message gone keeps the Poll's first close reason", async () => {
+        const { service, store, gateway, poll } = await setup();
+        gateway.messageGone();
+
+        await service.cancel({ messageId: poll.messageId, userId: "creator", canManageMessages: false });
+
+        assert.equal(gateway.edits.length, 1);
+        assert.equal(store.getPoll(poll.messageId)?.closedReason, "cancelled");
     });
 });
