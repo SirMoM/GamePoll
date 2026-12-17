@@ -49,10 +49,21 @@ export interface PollRender {
     buttons: RenderedButton[];
 }
 
+/** Thrown by `editPoll` when the Poll message no longer exists (Discord 404 Unknown Message). */
+export class MessageGoneError extends Error {
+    constructor(readonly messageId: string) {
+        super(`Poll message ${messageId} is gone`);
+        this.name = "MessageGoneError";
+    }
+}
+
 export interface DiscordGateway {
     /** Posts a new Poll message and returns its message id. */
     sendPoll(channelId: string, render: PollRender): Promise<string>;
-    /** Replaces the Poll message's embed and buttons (content and ping are left alone). */
+    /**
+     * Replaces the Poll message's embed and buttons (content and ping are left alone).
+     * Throws MessageGoneError if the message was deleted; any other error counts as transient.
+     */
     editPoll(channelId: string, messageId: string, render: PollRender): Promise<void>;
 }
 

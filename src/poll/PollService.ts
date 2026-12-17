@@ -2,11 +2,11 @@ import { GameConfig } from "../config/GamesConfig";
 import poems from "../config/poem.json";
 import quotes from "../config/quotes.json";
 import { PollStore } from "../store/PollStore";
-import { Clock, DiscordGateway, PollRender } from "./ports";
+import { Clock, DiscordGateway, MessageGoneError, PollRender } from "./ports";
 import { nextAnswer } from "./answerRules";
 import { renderPoll } from "./render";
 import { DEFAULT_START_TEXT, parseStartTime } from "./startTime";
-import { AnswerStatus, ClosedReason, Player, Poll } from "./types";
+import { Answer, AnswerStatus, ClosedReason, Player, Poll } from "./types";
 
 /** Game config by role id, read live on every render and click. */
 export type GameLookup = (roleId: string) => GameConfig;
@@ -119,7 +119,8 @@ export class PollService {
         const player: Player = { userId, username, displayName };
 
         const answers = this.store.answers(poll.messageId);
-        const from = answers.find((a) => a.userId === player.userId)?.status ?? null;
+        const previous = answers.find((a) => a.userId === player.userId) ?? null;
+        const from = previous?.status ?? null;
         const to = nextAnswer({
             from,
             button: input.button,
@@ -129,15 +130,50 @@ export class PollService {
         });
         if (to === "unchanged") return;
 
-        this.store.transaction(() => {
+        const eventId = this.store.transaction(() => {
             if (to) this.store.upsertAnswer(poll.messageId, player.userId, to, now);
             else this.store.deleteAnswer(poll.messageId, player.userId);
             const event = { messageId: poll.messageId, userId, at: now, fromStatus: from, toStatus: to };
-            this.store.appendAnswerEvent(event);
+            const id = this.store.appendAnswerEvent(event);
             this.store.upsertPlayer(player);
+            return id;
         });
 
-        await this.gateway.editPoll(poll.channelId, poll.messageId, this.render(poll));
+        try {
+            await this.editWithRetry(poll);
+        } catch (error) {
+            this.undoClick(poll.messageId, userId, previous, eventId);
+            throw error;
+        }
+    }
+
+    /** Restores the previous Answer and deletes the click's event row: the only exception to append-only. */
+    private undoClick(messageId: string, userId: string, previous: Answer | null, eventId: number): void {
+        this.store.transaction(() => {
+            if (previous) this.store.upsertAnswer(messageId, userId, previous.status, previous.updatedAt);
+            else this.store.deleteAnswer(messageId, userId);
+            this.store.deleteAnswerEvent(eventId);
+        });
+    }
+
+    /**
+     * Edits the Poll message with one retry; a second failure propagates.
+     * A message that is gone (404) soft-closes the Poll as `deleted` instead
+     * (a Poll that is already Closed keeps its reason).
+     */
+    private async editWithRetry(poll: Poll): Promise<void> {
+        for (let attempt = 1; ; attempt++) {
+            try {
+                await this.gateway.editPoll(poll.channelId, poll.messageId, this.render(poll));
+                return;
+            } catch (error) {
+                if (error instanceof MessageGoneError) {
+                    this.store.closePoll(poll.messageId, "deleted", this.clock.now());
+                    return;
+                }
+                if (attempt === 2) throw error;
+            }
+        }
     }
 
     /** Creator or Manage Messages only, open Polls only; anything else is silently ignored. */
@@ -174,7 +210,7 @@ export class PollService {
         if (!this.store.closePoll(poll.messageId, reason, now)) return;
         if (reason === "deleted") return;
         const closed: Poll = { ...poll, closedAt: now, closedReason: reason };
-        await this.gateway.editPoll(poll.channelId, poll.messageId, this.render(closed));
+        await this.editWithRetry(closed);
     }
 
     private render(poll: Poll): PollRender {

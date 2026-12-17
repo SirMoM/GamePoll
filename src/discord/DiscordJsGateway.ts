@@ -4,13 +4,14 @@ import {
     ButtonBuilder,
     ButtonStyle,
     Client,
+    DiscordAPIError,
     EmbedBuilder,
     GuildBasedChannel,
     HexColorString,
     PermissionFlagsBits
 } from "discord.js";
 import { logger as LOG } from "../logging/Logger";
-import { DiscordGateway, PollRender } from "../poll/ports";
+import { DiscordGateway, MessageGoneError, PollRender } from "../poll/ports";
 import { renderBanner } from "./banner";
 
 /** Production DiscordGateway: turns a PollRender into discord.js payloads. */
@@ -36,9 +37,15 @@ export class DiscordJsGateway implements DiscordGateway {
     }
 
     async editPoll(channelId: string, messageId: string, render: PollRender): Promise<void> {
-        const channel = await this.client.channels.fetch(channelId);
-        if (!channel?.isTextBased()) throw new Error(`Channel ${channelId} is not text based`);
-        await channel.messages.edit(messageId, { embeds: [embedOf(render)], components: [buttonsOf(render)] });
+        try {
+            const channel = await this.client.channels.fetch(channelId);
+            if (!channel?.isTextBased()) throw new Error(`Channel ${channelId} is not text based`);
+            await channel.messages.edit(messageId, { embeds: [embedOf(render)], components: [buttonsOf(render)] });
+        } catch (error) {
+            // 404: Unknown Message, or the whole channel is gone.
+            if (error instanceof DiscordAPIError && error.status === 404) throw new MessageGoneError(messageId);
+            throw error;
+        }
     }
 }
 

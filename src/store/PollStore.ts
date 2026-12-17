@@ -105,6 +105,11 @@ export class PollStore {
         return Number(result.lastInsertRowid);
     }
 
+    /** Only for undoing a click whose message edit failed; answer_event is otherwise append-only. */
+    deleteAnswerEvent(id: number): void {
+        this.db.prepare("DELETE FROM answer_event WHERE id = ?").run(id);
+    }
+
     answerEvents(messageId: string): AnswerEvent[] {
         const rows = this.db.prepare("SELECT * FROM answer_event WHERE message_id = ? ORDER BY id").all(messageId) as Row[];
         return rows.map((r) => ({

@@ -2,6 +2,7 @@ import { ActivityType, Client, Events, GatewayIntentBits, Guild, Partials } from
 import { Commands, ContextMenuCommands } from "./command/Command";
 import { gamesConfig, getGameConfigFromTag } from "./config/GamesConfig";
 import { DiscordJsGateway } from "./discord/DiscordJsGateway";
+import { catchAndLog } from "./errors/catchPoint";
 import handleInteractionCreate from "./handleInteractionCreate";
 import { logger as LOG } from "./logging/Logger";
 import { systemClock } from "./poll/ports";
@@ -13,15 +14,6 @@ export const BOT_ID = "795980245400420363";
 
 function registerCommands(guild: Guild): void {
     guild.commands.set([...Commands, ...ContextMenuCommands]).catch((error: Error) => LOG.error(`Registering commands in ${guild.id}: ${error.message}`));
-}
-
-/** Minimal catch point; #40 owns error handling. */
-async function logFailure(what: string, work: Promise<void>): Promise<void> {
-    try {
-        await work;
-    } catch (error) {
-        LOG.error(`${what}: ${error instanceof Error ? error.stack ?? error.message : String(error)}`);
-    }
 }
 
 export function botLoginAndSetup(): Client {
@@ -44,9 +36,9 @@ export function botLoginAndSetup(): Client {
         title: gamesConfig.generalConfig.title
     });
     handleInteractionCreate(client, service);
-    client.on(Events.MessageDelete, (message) => void logFailure("messageDelete", service.messageDeleted(message.id)));
+    client.on(Events.MessageDelete, (message) => void catchAndLog("messageDelete", () => service.messageDeleted(message.id)));
     client.on(Events.MessageBulkDelete, (messages) => {
-        for (const id of messages.keys()) void logFailure("messageBulkDelete", service.messageDeleted(id));
+        for (const id of messages.keys()) void catchAndLog("messageBulkDelete", () => service.messageDeleted(id));
     });
 
     client.once(Events.ClientReady, () => {
@@ -58,13 +50,12 @@ export function botLoginAndSetup(): Client {
         // Commands are registered per guild.
         client.guilds.cache.forEach(registerCommands);
         // Once at boot (closes Polls that expired during downtime), then every 5 min.
-        void logFailure("sweep", service.sweep());
-        setInterval(() => void logFailure("sweep", service.sweep()), SWEEP_INTERVAL_MS);
+        void catchAndLog("sweep", () => service.sweep());
+        setInterval(() => void catchAndLog("sweep", () => service.sweep()), SWEEP_INTERVAL_MS);
     });
     client.on(Events.GuildCreate, registerCommands);
 
-    client.login(process.env.TOKEN).catch((error: Error) => {
-        LOG.error(error);
-    });
+    // A failed login rejects unhandled and crashes the bot (crash DM, systemd restart).
+    void client.login(process.env.TOKEN);
     return client;
 }
