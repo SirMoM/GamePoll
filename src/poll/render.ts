@@ -14,6 +14,8 @@ export interface RenderInput {
     title: string;
 }
 
+/** Shown in the embed of a cancelled Poll. */
+export const CANCELLED_MARK = "❌ Abgesagt:";
 const BACKUP_ONLY_ROSTER_NAME = "Ｂａｃｋｕｐ";
 
 function list(userIds: string[]): string {
@@ -24,14 +26,14 @@ export function renderPoll({ poll, answers, game, title }: RenderInput): PollRen
     const roster = answers.filter((a) => a.status === "roster").map((a) => a.userId);
     const backup = answers.filter((a) => a.status === "backup").map((a) => a.userId);
     const cap = game.rosterSize < 0 ? "∞" : String(game.rosterSize);
-    const closed = poll.closedAt !== null;
+    const closed = poll.closedReason !== null;
     const rosterName = poll.backupOnly ? BACKUP_ONLY_ROSTER_NAME : "Roster";
 
     return {
         content: `<@&${poll.roleId}> um ${poll.startText}!`,
         allowedMentions: { roles: [poll.roleId] },
         embed: {
-            title,
+            title: poll.closedReason === "cancelled" ? `${CANCELLED_MARK} ${title}` : title,
             color: game.color,
             thumbnail: game.thumbnails[0] ?? null,
             fields: [

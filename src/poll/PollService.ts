@@ -33,6 +33,13 @@ export interface AnswerClickInput {
     button: AnswerStatus;
 }
 
+export interface CancelInput {
+    messageId: string;
+    userId: string;
+    /** Whether the acting user has Manage Messages in the Poll's channel. */
+    canManageMessages: boolean;
+}
+
 const HOUR = 60 * 60 * 1000;
 export const DEFAULT_EXPIRY_MS = 3 * HOUR;
 export const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -110,6 +117,14 @@ export class PollService {
         });
 
         await this.gateway.editPoll(poll.channelId, poll.messageId, this.render(poll));
+    }
+
+    /** Creator or Manage Messages only, open Polls only; anything else is silently ignored. */
+    async cancel(input: CancelInput): Promise<void> {
+        const poll = this.store.getPoll(input.messageId);
+        if (!poll) return;
+        if (poll.creatorId !== input.userId && !input.canManageMessages) return;
+        await this.closePoll(poll, "cancelled");
     }
 
     /**

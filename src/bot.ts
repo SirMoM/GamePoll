@@ -1,5 +1,5 @@
 import { ActivityType, Client, Events, GatewayIntentBits, Guild, Partials } from "discord.js";
-import { Commands } from "./command/Command";
+import { Commands, ContextMenuCommands } from "./command/Command";
 import { gamesConfig, getGameConfigFromTag } from "./config/GamesConfig";
 import { DiscordJsGateway } from "./discord/DiscordJsGateway";
 import handleInteractionCreate from "./handleInteractionCreate";
@@ -12,7 +12,7 @@ import { PollStore } from "./store/PollStore";
 export const BOT_ID = "795980245400420363";
 
 function registerCommands(guild: Guild): void {
-    guild.commands.set(Commands).catch((error: Error) => LOG.error(`Registering commands in ${guild.id}: ${error.message}`));
+    guild.commands.set([...Commands, ...ContextMenuCommands]).catch((error: Error) => LOG.error(`Registering commands in ${guild.id}: ${error.message}`));
 }
 
 /** Minimal catch point; #40 owns error handling. */

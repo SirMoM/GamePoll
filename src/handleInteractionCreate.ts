@@ -1,5 +1,13 @@
-import { ButtonInteraction, ChatInputCommandInteraction, Client, Events, GuildMember, Interaction } from "discord.js";
-import { Commands } from "./command/Command";
+import {
+    ButtonInteraction,
+    ChatInputCommandInteraction,
+    Client,
+    Events,
+    GuildMember,
+    Interaction,
+    MessageContextMenuCommandInteraction
+} from "discord.js";
+import { Commands, ContextMenuCommands } from "./command/Command";
 import { logger as LOG } from "./logging/Logger";
 import { buttonFromCustomId } from "./poll/buttons";
 import { PollService } from "./poll/PollService";
@@ -14,6 +22,9 @@ async function dispatch(interaction: Interaction, service: PollService): Promise
         if (interaction.isChatInputCommand()) {
             LOG.info(`Handle slash-Command ${interaction.commandName}`);
             await handleSlashCommand(interaction, service);
+        } else if (interaction.isMessageContextMenuCommand()) {
+            LOG.info(`Handle context menu ${interaction.commandName}`);
+            await handleContextMenu(interaction, service);
         } else if (interaction.isButton()) {
             LOG.info(`Handle button ${interaction.customId}`);
             await handleButton(interaction, service);
@@ -25,6 +36,15 @@ async function dispatch(interaction: Interaction, service: PollService): Promise
 
 async function handleSlashCommand(interaction: ChatInputCommandInteraction, service: PollService): Promise<void> {
     const command = Commands.find((c) => c.name === interaction.commandName);
+    if (!command) return;
+    await command.run(interaction, service);
+}
+
+async function handleContextMenu(
+    interaction: MessageContextMenuCommandInteraction,
+    service: PollService
+): Promise<void> {
+    const command = ContextMenuCommands.find((c) => c.name === interaction.commandName);
     if (!command) return;
     await command.run(interaction, service);
 }
