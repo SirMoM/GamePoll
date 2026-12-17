@@ -53,6 +53,13 @@ export class PollStore {
         return row ? toPoll(row) : null;
     }
 
+    /** Closes an open Poll; a Poll that is already Closed keeps its first reason. */
+    closePoll(messageId: string, reason: ClosedReason, at: number): void {
+        this.db
+            .prepare("UPDATE poll SET closed_at = ?, closed_reason = ? WHERE message_id = ? AND closed_at IS NULL")
+            .run(at, reason, messageId);
+    }
+
     /** Answers in the order Players reached their current list. */
     answers(messageId: string): Answer[] {
         const rows = this.db
@@ -87,6 +94,11 @@ export class PollStore {
             .prepare("INSERT INTO answer_event (message_id, user_id, at, from_status, to_status) VALUES (?, ?, ?, ?, ?)")
             .run(e.messageId, e.userId, e.at, e.fromStatus, e.toStatus);
         return Number(result.lastInsertRowid);
+    }
+
+    /** Only for undoing a click whose message edit failed; answer_event is otherwise append-only. */
+    deleteAnswerEvent(id: number): void {
+        this.db.prepare("DELETE FROM answer_event WHERE id = ?").run(id);
     }
 
     answerEvents(messageId: string): AnswerEvent[] {

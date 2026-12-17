@@ -1,5 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
-import { Clock, DiscordGateway, PollRender } from "../../src/poll/ports";
+import { Clock, DiscordGateway, MessageGoneError, PollRender } from "../../src/poll/ports";
 import { GameLookup, PollService } from "../../src/poll/PollService";
 import { PollStore } from "../../src/store/PollStore";
 import { openDatabase } from "../../src/store/database";
@@ -22,10 +22,22 @@ export type GatewayCall =
     | { kind: "send"; channelId: string; messageId: string; render: PollRender }
     | { kind: "edit"; channelId: string; messageId: string; render: PollRender };
 
-/** Records every call. Later tickets add failure modes (fail once/twice, 404) here. */
+/** Records every call. Edits can be told to fail (`failEdits`) or to find the message gone (`messageGone`). */
 export class FakeGateway implements DiscordGateway {
     readonly calls: GatewayCall[] = [];
     private nextId = 1000;
+    private editFailures = 0;
+    private gone = false;
+
+    /** The next `n` edits throw a transient error (still recorded as attempted). */
+    failEdits(n: number): void {
+        this.editFailures = n;
+    }
+
+    /** Every edit from now on finds the message deleted (Discord 404 Unknown Message). */
+    messageGone(): void {
+        this.gone = true;
+    }
 
     async sendPoll(channelId: string, render: PollRender): Promise<string> {
         const messageId = String(this.nextId++);
@@ -35,6 +47,11 @@ export class FakeGateway implements DiscordGateway {
 
     async editPoll(channelId: string, messageId: string, render: PollRender): Promise<void> {
         this.calls.push({ kind: "edit", channelId, messageId, render });
+        if (this.gone) throw new MessageGoneError(messageId);
+        if (this.editFailures > 0) {
+            this.editFailures--;
+            throw new Error("fake: edit failed");
+        }
     }
 
     get sends() {
