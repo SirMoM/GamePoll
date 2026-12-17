@@ -1,9 +1,12 @@
 import { GameConfig } from "../config/GamesConfig";
+import poems from "../config/poem.json";
+import quotes from "../config/quotes.json";
 import { PollStore } from "../store/PollStore";
 import { Clock, DiscordGateway, PollRender } from "./ports";
 import { nextAnswer } from "./answerRules";
 import { renderPoll } from "./render";
-import { AnswerStatus, Player, Poll } from "./types";
+import { DEFAULT_START_TEXT, parseStartTime } from "./startTime";
+import { AnswerStatus, ClosedReason, Player, Poll } from "./types";
 
 /** Game config by role id, read live on every render and click. */
 export type GameLookup = (roleId: string) => GameConfig;
@@ -22,8 +25,15 @@ export interface CreatePollInput {
     channelId: string;
     roleId: string;
     creatorId: string;
+    /** Free text as written; empty means 20:00. */
     startText: string;
     backupOnly?: boolean;
+    /** Appends a random poem to the message text (creation only). */
+    poem?: boolean;
+    /** Appends a random Lynn quote to the message text (creation only). */
+    lynn?: boolean;
+    /** Hours until Expiry; null = never. Defaults to 3. */
+    expiresAfterHours?: number | null;
 }
 
 export interface AnswerClickInput {
@@ -33,8 +43,24 @@ export interface AnswerClickInput {
     button: AnswerStatus;
 }
 
+export interface CancelInput {
+    messageId: string;
+    userId: string;
+    /** Whether the acting user has Manage Messages in the Poll's channel. */
+    canManageMessages: boolean;
+}
+
 const HOUR = 60 * 60 * 1000;
+
+function pick(texts: string[]): string {
+    return texts[Math.floor(Math.random() * texts.length)];
+}
 export const DEFAULT_EXPIRY_MS = 3 * HOUR;
+export const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+
+function isExpired(poll: Poll, now: number): boolean {
+    return poll.expiresAt !== null && now >= poll.expiresAt;
+}
 
 /** Owns every Poll rule. discord.js handlers only translate interactions into these calls. */
 export class PollService {
@@ -54,21 +80,28 @@ export class PollService {
 
     async createPoll(input: CreatePollInput): Promise<Poll> {
         const now = this.clock.now();
+        const startText = input.startText.trim() || DEFAULT_START_TEXT;
+        const startAt = parseStartTime(startText, now);
+        const hours = input.expiresAfterHours;
+        const expiresAfter = hours === undefined ? DEFAULT_EXPIRY_MS : hours === null ? null : hours * HOUR;
         const draft: Poll = {
             messageId: "",
             guildId: input.guildId,
             channelId: input.channelId,
             roleId: input.roleId,
             creatorId: input.creatorId,
-            startText: input.startText,
-            startAt: null,
-            expiresAt: now + DEFAULT_EXPIRY_MS,
+            startText,
+            startAt,
+            expiresAt: expiresAfter === null ? null : (startAt ?? now) + expiresAfter,
             backupOnly: input.backupOnly ?? false,
             createdAt: now,
             closedAt: null,
             closedReason: null
         };
-        const messageId = await this.gateway.sendPoll(input.channelId, this.render(draft));
+        const render = this.render(draft);
+        const extras = [input.poem && pick(poems), input.lynn && pick(quotes)].filter((t): t is string => !!t);
+        const content = [render.content, ...extras].join("\n\n");
+        const messageId = await this.gateway.sendPoll(input.channelId, { ...render, content });
         const poll = { ...draft, messageId };
         this.store.insertPoll(poll);
         return poll;
@@ -76,8 +109,12 @@ export class PollService {
 
     async answerClick(input: AnswerClickInput): Promise<void> {
         const poll = this.store.getPoll(input.messageId);
-        if (!poll) return;
+        if (!poll || poll.closedAt !== null) return;
         const now = this.clock.now();
+        if (isExpired(poll, now)) {
+            await this.closePoll(poll, "expired");
+            return;
+        }
         const { id: userId, username, displayName } = input.user;
         const player: Player = { userId, username, displayName };
 
@@ -101,6 +138,43 @@ export class PollService {
         });
 
         await this.gateway.editPoll(poll.channelId, poll.messageId, this.render(poll));
+    }
+
+    /** Creator or Manage Messages only, open Polls only; anything else is silently ignored. */
+    async cancel(input: CancelInput): Promise<void> {
+        const poll = this.store.getPoll(input.messageId);
+        if (!poll) return;
+        if (poll.creatorId !== input.userId && !input.canManageMessages) return;
+        await this.closePoll(poll, "cancelled");
+    }
+
+    /**
+     * Closes every expired open Poll and disables its buttons. Runs every
+     * SWEEP_INTERVAL_MS and once at boot; late clicks are checked on their own,
+     * so correctness never depends on it.
+     */
+    async sweep(): Promise<void> {
+        for (const poll of this.store.expiredOpenPolls(this.clock.now())) {
+            await this.closePoll(poll, "expired");
+        }
+    }
+
+    /** Soft-closes the Poll of a deleted message as `deleted`; its rows are kept. */
+    async messageDeleted(messageId: string): Promise<void> {
+        const poll = this.store.getPoll(messageId);
+        if (poll) await this.closePoll(poll, "deleted");
+    }
+
+    /**
+     * Closes an open Poll for `reason` and, unless its message is gone, disables
+     * its buttons. A Poll that is already Closed keeps its first reason.
+     */
+    private async closePoll(poll: Poll, reason: ClosedReason): Promise<void> {
+        const now = this.clock.now();
+        if (!this.store.closePoll(poll.messageId, reason, now)) return;
+        if (reason === "deleted") return;
+        const closed: Poll = { ...poll, closedAt: now, closedReason: reason };
+        await this.gateway.editPoll(poll.channelId, poll.messageId, this.render(closed));
     }
 
     private render(poll: Poll): PollRender {
