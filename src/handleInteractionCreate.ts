@@ -1,15 +1,14 @@
 import {
     ButtonInteraction,
-    ChatInputCommandInteraction,
     Client,
     Events,
     GuildMember,
-    Interaction,
-    MessageContextMenuCommandInteraction,
-    MessageFlags
+    Interaction
 } from "discord.js";
 import { Commands, ContextMenuCommands } from "./command/Command";
+import { GamePoll } from "./command/GamePoll";
 import { isPollModal, submitPollModal, suggestTimes } from "./command/pollModal";
+import { ackSilently } from "./command/silentAck";
 import { catchAndLog, describeError } from "./errors/catchPoint";
 import { logger as LOG } from "./logging/Logger";
 import { buttonFromCustomId } from "./poll/buttons";
@@ -40,15 +39,15 @@ async function dispatch(interaction: Interaction, service: PollService): Promise
 async function route(interaction: Interaction, service: PollService): Promise<void> {
     if (interaction.isChatInputCommand()) {
         LOG.info(`Handle slash-Command ${interaction.commandName}`);
-        await handleSlashCommand(interaction, service);
+        await runCommand(Commands, interaction, service);
     } else if (interaction.isAutocomplete()) {
-        if (interaction.commandName === "gp") await suggestTimes(interaction);
+        if (interaction.commandName === GamePoll.name) await suggestTimes(interaction);
     } else if (interaction.isModalSubmit()) {
         LOG.info(`Handle modal ${interaction.customId}`);
         if (isPollModal(interaction.customId)) await submitPollModal(interaction, service);
     } else if (interaction.isMessageContextMenuCommand()) {
         LOG.info(`Handle context menu ${interaction.commandName}`);
-        await handleContextMenu(interaction, service);
+        await runCommand(ContextMenuCommands, interaction, service);
     } else if (interaction.isButton()) {
         LOG.info(`Handle button ${interaction.customId}`);
         await handleButton(interaction, service);
@@ -71,26 +70,19 @@ async function settleSilently(interaction: Interaction, failed: boolean): Promis
     }
     // Commands, context menus, modals: an ephemeral "thinking" reply that is removed again.
     if (!interaction.deferred) {
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        await interaction.deleteReply();
+        await ackSilently(interaction);
     } else if (failed) {
         await interaction.deleteReply();
     }
 }
 
-async function handleSlashCommand(interaction: ChatInputCommandInteraction, service: PollService): Promise<void> {
-    const command = Commands.find((c) => c.name === interaction.commandName);
-    if (!command) return;
-    await command.run(interaction, service);
-}
-
-async function handleContextMenu(
-    interaction: MessageContextMenuCommandInteraction,
+/** Finds the command by name and runs it; unknown names are ignored. */
+async function runCommand<I extends { commandName: string }>(
+    commands: { name: string; run: (interaction: I, service: PollService) => Promise<void> }[],
+    interaction: I,
     service: PollService
 ): Promise<void> {
-    const command = ContextMenuCommands.find((c) => c.name === interaction.commandName);
-    if (!command) return;
-    await command.run(interaction, service);
+    await commands.find((c) => c.name === interaction.commandName)?.run(interaction, service);
 }
 
 async function handleButton(interaction: ButtonInteraction, service: PollService): Promise<void> {

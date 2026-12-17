@@ -1,10 +1,11 @@
-import { ApplicationCommandOptionType, ApplicationCommandType, MessageFlags } from "discord.js";
+import { ApplicationCommandOptionType, ApplicationCommandType } from "discord.js";
 import { Command } from "./Command";
 import { pollModal } from "./pollModal";
+import { ackSilently } from "./silentAck";
 
 /**
  * `/gp <role>` opens the Poll modal; `/gp <role> time:<…>` creates a standard Poll
- * (no extras, Expiry 3h) directly. The `time` autocomplete is answered by suggestTimes.
+ * (no extras, default Expiry) directly. The `time` autocomplete is answered by suggestTimes.
  */
 export const GamePoll: Command = {
     name: "gp",
@@ -35,15 +36,10 @@ export const GamePoll: Command = {
             await interaction.showModal(pollModal(roleId));
             return;
         }
-        // Acknowledge silently; the Poll is a channel message, not the interaction reply.
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-        await service.createPoll({
-            guildId: interaction.guildId,
-            channelId: interaction.channelId,
-            roleId,
-            creatorId: interaction.user.id,
-            startText: time
-        });
-        await interaction.deleteReply();
+        // The Poll is a channel message, not the interaction reply.
+        const { guildId, channelId } = interaction;
+        await ackSilently(interaction, () =>
+            service.createPoll({ guildId, channelId, roleId, creatorId: interaction.user.id, startText: time })
+        );
     }
 };

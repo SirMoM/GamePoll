@@ -1,7 +1,6 @@
 import {
     AutocompleteInteraction,
     LabelBuilder,
-    MessageFlags,
     ModalBuilder,
     ModalSubmitInteraction,
     StringSelectMenuBuilder,
@@ -9,8 +8,9 @@ import {
     TextInputBuilder,
     TextInputStyle
 } from "discord.js";
-import { PollService } from "../poll/PollService";
+import { DEFAULT_EXPIRY_HOURS, PollService } from "../poll/PollService";
 import { DEFAULT_START_TEXT } from "../poll/startTime";
+import { ackSilently } from "./silentAck";
 
 /** The modal carries the role picked in `/gp <role>` in its custom id. */
 const MODAL_PREFIX = "gp-create:";
@@ -26,7 +26,6 @@ const EXTRAS = [
 
 const EXPIRES_NEVER = "never";
 const EXPIRES_HOURS = [1, 3, 6, 12, 24, 48, 72];
-const EXPIRES_DEFAULT = 3;
 
 /** Common times the `time` autocomplete suggests. */
 const COMMON_TIMES = ["18:00", "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00"];
@@ -52,7 +51,7 @@ export function pollModal(roleId: string): ModalBuilder {
                 new StringSelectMenuOptionBuilder()
                     .setValue(String(h))
                     .setLabel(`${h}h`)
-                    .setDefault(h === EXPIRES_DEFAULT)
+                    .setDefault(h === DEFAULT_EXPIRY_HOURS)
             ),
             new StringSelectMenuOptionBuilder().setValue(EXPIRES_NEVER).setLabel("nie")
         );
@@ -61,7 +60,7 @@ export function pollModal(roleId: string): ModalBuilder {
         .setCustomId(MODAL_PREFIX + roleId)
         .setTitle("Neuer Poll")
         .addLabelComponents(
-            new LabelBuilder().setLabel("Uhrzeit").setDescription("Leer = 20:00").setTextInputComponent(time),
+            new LabelBuilder().setLabel("Uhrzeit").setDescription(`Leer = ${DEFAULT_START_TEXT}`).setTextInputComponent(time),
             new LabelBuilder().setLabel("Extras").setStringSelectMenuComponent(extras),
             new LabelBuilder().setLabel("Läuft ab nach").setStringSelectMenuComponent(expires)
         );
@@ -74,12 +73,12 @@ export function isPollModal(customId: string): boolean {
 /** Creates the Poll from a submitted modal and acknowledges silently. */
 export async function submitPollModal(interaction: ModalSubmitInteraction, service: PollService): Promise<void> {
     if (!interaction.inGuild() || !interaction.channelId) return;
-    await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+    const { guildId, channelId } = interaction;
     const extras = interaction.fields.getStringSelectValues(FIELD_EXTRAS);
     const expires = interaction.fields.getStringSelectValues(FIELD_EXPIRES)[0];
-    await service.createPoll({
-        guildId: interaction.guildId,
-        channelId: interaction.channelId,
+    await ackSilently(interaction, () => service.createPoll({
+        guildId,
+        channelId,
         roleId: interaction.customId.slice(MODAL_PREFIX.length),
         creatorId: interaction.user.id,
         startText: interaction.fields.getTextInputValue(FIELD_TIME),
@@ -87,8 +86,7 @@ export async function submitPollModal(interaction: ModalSubmitInteraction, servi
         lynn: extras.includes("lynn"),
         backupOnly: extras.includes("backup-only"),
         expiresAfterHours: expires === EXPIRES_NEVER ? null : Number(expires)
-    });
-    await interaction.deleteReply();
+    }));
 }
 
 /** Suggests common times; the typed text stays a valid choice since suggestions are not enforced. */
