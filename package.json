@@ -25,7 +25,7 @@
     },
     "homepage": "https://github.com/SirMoM/GamePoll/blob/main/README.md",
     "dependencies": {
-        "discord.js": "^14.11.0",
+        "discord.js": "~14.27.0",
         "dotenv": "^16.0.3",
         "express": "^4.18.2",
         "figlet": "^1.6.0",
@@ -46,5 +46,8 @@
         "prettier": "^2.8.8",
         "ts-node": "^10.9.1",
         "typescript": "^5.0.4"
+    },
+    "engines": {
+        "node": ">=22.13 <23"
     }
 }

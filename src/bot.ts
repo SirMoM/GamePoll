@@ -1,4 +1,4 @@
-import { ActivityType, Client } from "discord.js";
+import { ActivityType, Client, Events } from "discord.js";
 import { Commands } from "./command/Command";
 import handleInteractionCreate from "./handleInteractionCreate";
 import { logger as LOG } from "./logging/Logger";
@@ -18,7 +18,7 @@ function loginBot(): Client {
         LOG.error(error);
     });
 
-    client.on("ready", () => {
+    client.once(Events.ClientReady, () => {
         LOG.info("Logged in!");
         if (client.user)
             client.user.setActivity("dir zu. Du machst das großartig!", {

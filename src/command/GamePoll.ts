@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 /* eslint-disable @typescript-eslint/no-misused-promises */
-import { CommandInteraction, Client, EmbedField, Role, User, ApplicationCommandType, ApplicationCommandOptionType, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
+import { ChatInputCommandInteraction, Client, EmbedField, Role, User, ApplicationCommandType, ApplicationCommandOptionType, ActionRowBuilder, ButtonBuilder, ButtonStyle, EmbedBuilder } from "discord.js";
 import { Options, textSync } from "figlet";
 import { GameConfig, gamesConfig, getGameConfigFromTag } from "../config/GamesConfig";
 import * as poemJson from "../config/poem.json";
@@ -85,7 +85,7 @@ export const GamePoll: Command = {
         // },
     ],
 
-    run: async (client: Client, interaction: CommandInteraction) => {
+    run: async (client: Client, interaction: ChatInputCommandInteraction) => {
         // Option parsing
         const role = interaction.options.get("role", true).role!;
         const time = interaction.options.get("time", true).value!.toString();
@@ -144,7 +144,6 @@ export const GamePoll: Command = {
         );
         const buttons: ActionRowBuilder<ButtonBuilder> = createRosterAndBackupButtons(backupOnly);
         await interaction.followUp({
-            ephemeral: false,
             content: content,
             components: [buttons],
             embeds: [embed],
@@ -178,7 +177,7 @@ function createDiscordEmbed(
     const gameConfig: GameConfig = getGameConfigFromTag(role.id);
     LOG.info(`${role.name}: ${gameConfig.name}`);
     const messageEmbed = new EmbedBuilder()
-        .setColor(role.color)
+        .setColor(role.colors.primaryColor)
         .setTitle(gamesConfig.generalConfig.title)
         .setTimestamp()
         .setThumbnail(

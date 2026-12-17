@@ -1,4 +1,4 @@
-import { ButtonInteraction, Client, CommandInteraction, EmbedBuilder, EmbedField, Interaction, Message, MessageMentions, User } from "discord.js";
+import { ButtonInteraction, ChatInputCommandInteraction, Client, EmbedBuilder, EmbedField, Interaction, Message, MessageFlags, MessageMentions, User } from "discord.js";
 import { Command, Commands } from "./command/Command";
 import { backupButtonCustomId, imInButtonCustomId, manageRoster } from "./command/GamePoll";
 import { getGameConfigFromTag } from "./config/GamesConfig";
@@ -6,11 +6,11 @@ import { logger as LOG } from "./logging/Logger";
 
 export default (client: Client): void => {
     client.on("interactionCreate", async (interaction: Interaction) => {
-        if (interaction.isCommand() || interaction.isContextMenuCommand()) {
+        if (interaction.isChatInputCommand()) {
             LOG.info(`Handle slash-Command ${interaction.commandName}`);
             await handleSlashCommand(client, interaction);
         } else if (interaction.isButton()) {
-            LOG.info(`Handle button ${interaction.component.label ?? ""}`);
+            LOG.info(`Handle button ${interaction.customId}`);
             await handleButtonInteraction(client, interaction);
         }
     });
@@ -18,7 +18,7 @@ export default (client: Client): void => {
 
 const handleSlashCommand = async (
     client: Client,
-    interaction: CommandInteraction
+    interaction: ChatInputCommandInteraction
 ): Promise<void> => {
     const slashCommand: Command | undefined = Commands.find(
         (c) => c.name === interaction.commandName
@@ -39,7 +39,7 @@ const handleSlashCommand = async (
 
 async function handleButtonInteraction(client: Client, interaction: ButtonInteraction) {
     if (!(interaction.customId === imInButtonCustomId || interaction.customId === backupButtonCustomId)) {
-        interaction.reply({ ephemeral: true, content: "An error has occurred" })
+        interaction.reply({ flags: MessageFlags.Ephemeral, content: "An error has occurred" })
             .catch((error) => {
                 LOG.error(error);
             });
@@ -47,9 +47,8 @@ async function handleButtonInteraction(client: Client, interaction: ButtonIntera
     }
 
     const message: Message = interaction.message as Message;
-    const roleAsString: string | undefined = message.content.match(MessageMentions.RolesPattern)?.pop()
-    if (roleAsString == undefined) throw Error("Could not find role in Embed content")
-    const roleID = roleAsString.substring(3, roleAsString.length-1)
+    const roleID: string | undefined = message.content.match(MessageMentions.RolesPattern)?.groups?.id
+    if (roleID == undefined) throw Error("Could not find role in Embed content")
     LOG.info("Role ID from message: " + roleID)
     const fields = manageRoster(
         interaction.customId,
