@@ -53,6 +53,22 @@ export class PollStore {
         return row ? toPoll(row) : null;
     }
 
+    /** Closes an open Poll. Returns false (and changes nothing) if it was already Closed. */
+    closePoll(messageId: string, reason: ClosedReason, at: number): boolean {
+        const result = this.db
+            .prepare("UPDATE poll SET closed_at = ?, closed_reason = ? WHERE message_id = ? AND closed_at IS NULL")
+            .run(at, reason, messageId);
+        return Number(result.changes) > 0;
+    }
+
+    /** Open Polls whose Expiry is at or before `now`. */
+    expiredOpenPolls(now: number): Poll[] {
+        const rows = this.db
+            .prepare("SELECT * FROM poll WHERE closed_at IS NULL AND expires_at IS NOT NULL AND expires_at <= ? ORDER BY expires_at")
+            .all(now) as Row[];
+        return rows.map(toPoll);
+    }
+
     /** Answers in the order Players reached their current list. */
     answers(messageId: string): Answer[] {
         const rows = this.db

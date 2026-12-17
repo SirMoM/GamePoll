@@ -6,7 +6,7 @@ import { Clock, DiscordGateway, PollRender } from "./ports";
 import { nextAnswer } from "./answerRules";
 import { renderPoll } from "./render";
 import { DEFAULT_START_TEXT, parseStartTime } from "./startTime";
-import { AnswerStatus, Player, Poll } from "./types";
+import { AnswerStatus, ClosedReason, Player, Poll } from "./types";
 
 /** Game config by role id, read live on every render and click. */
 export type GameLookup = (roleId: string) => GameConfig;
@@ -43,12 +43,24 @@ export interface AnswerClickInput {
     button: AnswerStatus;
 }
 
+export interface CancelInput {
+    messageId: string;
+    userId: string;
+    /** Whether the acting user has Manage Messages in the Poll's channel. */
+    canManageMessages: boolean;
+}
+
 const HOUR = 60 * 60 * 1000;
 
 function pick(texts: string[]): string {
     return texts[Math.floor(Math.random() * texts.length)];
 }
 export const DEFAULT_EXPIRY_MS = 3 * HOUR;
+export const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+
+function isExpired(poll: Poll, now: number): boolean {
+    return poll.expiresAt !== null && now >= poll.expiresAt;
+}
 
 /** Owns every Poll rule. discord.js handlers only translate interactions into these calls. */
 export class PollService {
@@ -97,8 +109,12 @@ export class PollService {
 
     async answerClick(input: AnswerClickInput): Promise<void> {
         const poll = this.store.getPoll(input.messageId);
-        if (!poll) return;
+        if (!poll || poll.closedAt !== null) return;
         const now = this.clock.now();
+        if (isExpired(poll, now)) {
+            await this.closePoll(poll, "expired");
+            return;
+        }
         const { id: userId, username, displayName } = input.user;
         const player: Player = { userId, username, displayName };
 
@@ -122,6 +138,43 @@ export class PollService {
         });
 
         await this.gateway.editPoll(poll.channelId, poll.messageId, this.render(poll));
+    }
+
+    /** Creator or Manage Messages only, open Polls only; anything else is silently ignored. */
+    async cancel(input: CancelInput): Promise<void> {
+        const poll = this.store.getPoll(input.messageId);
+        if (!poll) return;
+        if (poll.creatorId !== input.userId && !input.canManageMessages) return;
+        await this.closePoll(poll, "cancelled");
+    }
+
+    /**
+     * Closes every expired open Poll and disables its buttons. Runs every
+     * SWEEP_INTERVAL_MS and once at boot; late clicks are checked on their own,
+     * so correctness never depends on it.
+     */
+    async sweep(): Promise<void> {
+        for (const poll of this.store.expiredOpenPolls(this.clock.now())) {
+            await this.closePoll(poll, "expired");
+        }
+    }
+
+    /** Soft-closes the Poll of a deleted message as `deleted`; its rows are kept. */
+    async messageDeleted(messageId: string): Promise<void> {
+        const poll = this.store.getPoll(messageId);
+        if (poll) await this.closePoll(poll, "deleted");
+    }
+
+    /**
+     * Closes an open Poll for `reason` and, unless its message is gone, disables
+     * its buttons. A Poll that is already Closed keeps its first reason.
+     */
+    private async closePoll(poll: Poll, reason: ClosedReason): Promise<void> {
+        const now = this.clock.now();
+        if (!this.store.closePoll(poll.messageId, reason, now)) return;
+        if (reason === "deleted") return;
+        const closed: Poll = { ...poll, closedAt: now, closedReason: reason };
+        await this.gateway.editPoll(poll.channelId, poll.messageId, this.render(closed));
     }
 
     private render(poll: Poll): PollRender {
