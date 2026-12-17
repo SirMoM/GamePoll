@@ -16,7 +16,7 @@ export interface PollServiceDeps {
     clock: Clock;
     gateway: DiscordGateway;
     games: GameLookup;
-    /** Embed title; defaults to the general config title. */
+    /** Embed title; defaults to "GamePoll" (production passes the general config title). */
     title?: string;
 }
 
@@ -25,14 +25,14 @@ export interface CreatePollInput {
     channelId: string;
     roleId: string;
     creatorId: string;
-    /** Free text as written; empty means 20:00. */
+    /** Free text as written; empty means DEFAULT_START_TEXT. */
     startText: string;
     backupOnly?: boolean;
     /** Appends a random poem to the message text (creation only). */
     poem?: boolean;
     /** Appends a random Lynn quote to the message text (creation only). */
     lynn?: boolean;
-    /** Hours until Expiry; null = never. Defaults to 3. */
+    /** Hours until Expiry; null = never. Defaults to DEFAULT_EXPIRY_HOURS. */
     expiresAfterHours?: number | null;
 }
 
@@ -55,7 +55,8 @@ const HOUR = 60 * 60 * 1000;
 function pick(texts: string[]): string {
     return texts[Math.floor(Math.random() * texts.length)];
 }
-export const DEFAULT_EXPIRY_MS = 3 * HOUR;
+export const DEFAULT_EXPIRY_HOURS = 3;
+const DEFAULT_EXPIRY_MS = DEFAULT_EXPIRY_HOURS * HOUR;
 export const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
 
 function isExpired(poll: Poll, now: number): boolean {

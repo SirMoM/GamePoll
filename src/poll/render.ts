@@ -1,11 +1,12 @@
 import { GameConfig } from "../config/GamesConfig";
 import { BUTTON_IDS } from "./buttons";
 import { PollRender } from "./ports";
+import { START_TIME_ZONE } from "./startTime";
 import { Answer, Player, Poll } from "./types";
 
 /**
  * Pure rendering of a Poll and its Answers. The service hands the gateway a
- * complete render every time. Placeholder look; Variant F (#36) replaces it.
+ * complete render every time.
  */
 export interface RenderInput {
     poll: Poll;
@@ -79,7 +80,7 @@ function startLine(poll: Poll): string {
     return `<t:${s}:t> · <t:${s}:R>`;
 }
 
-const GERMAN_TIME = new Intl.DateTimeFormat("de-DE", { timeZone: "Europe/Berlin", hour: "2-digit", minute: "2-digit" });
+const GERMAN_TIME = new Intl.DateTimeFormat("de-DE", { timeZone: START_TIME_ZONE, hour: "2-digit", minute: "2-digit" });
 
 /** The banner is an image, so its time is fixed to German time (the timestamp in the content is local). */
 function germanTime(ms: number): string {
