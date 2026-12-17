@@ -37,10 +37,10 @@ The moment a Poll stops accepting answers (default 3h). Counted from the Start t
 _Avoid_: persistence, timeout
 
 **Closed**:
-A Poll that no longer takes Answers — because its Expiry passed or its Discord message was deleted. A Closed Poll and its Join history are kept.
+A Poll that no longer takes Answers — because its Expiry passed, its Discord message was deleted, or its creator (or a moderator) cancelled it. A Closed Poll and its Join history are kept.
 
 **Join history**:
-The append-only record of every Answer change (join, move, leave) on every Poll, kept after the Poll is Closed.
+The append-only record of every Answer change (join, move, leave) on every Poll, kept after the Poll is Closed. The one exception: a click whose message edit failed is undone, its record removed.
 _Avoid_: stats (stats are a view over the Join history)
 
 ## Relationships
