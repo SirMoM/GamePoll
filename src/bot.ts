@@ -43,8 +43,7 @@ export function botLoginAndSetup(): Client {
     });
     client.on(Events.GuildCreate, registerCommands);
 
-    client.login(process.env.TOKEN).catch((error: Error) => {
-        LOG.error(error);
-    });
+    // A failed login rejects unhandled and crashes the bot (crash DM, systemd restart).
+    void client.login(process.env.TOKEN);
     return client;
 }
