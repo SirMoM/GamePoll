@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { inTransaction } from "./transaction";
 
 export interface Migration {
     version: number;
@@ -33,13 +34,12 @@ export function migrate(db: DatabaseSync, migrations: Migration[] = loadMigratio
     const current = (db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version;
     const applied: number[] = [];
     for (const m of migrations.filter((m) => m.version > current)) {
-        db.exec("BEGIN");
         try {
-            db.exec(m.sql);
-            db.exec(`PRAGMA user_version = ${m.version}`);
-            db.exec("COMMIT");
+            inTransaction(db, () => {
+                db.exec(m.sql);
+                db.exec(`PRAGMA user_version = ${m.version}`);
+            });
         } catch (error) {
-            db.exec("ROLLBACK");
             throw new Error(`Migration ${m.name} failed: ${(error as Error).message}`);
         }
         applied.push(m.version);

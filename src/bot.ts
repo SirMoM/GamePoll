@@ -42,6 +42,7 @@ export function botLoginAndSetup(): Client {
     });
 
     client.once(Events.ClientReady, () => {
+        // SirMoM/vps ansible/gamepoll-deploy.yml waits for "Logged in!" in the journal: keep the wording.
         LOG.info("Logged in!");
         client.user?.setActivity("dir zu. Du machst das großartig!", {
             type: ActivityType.Watching,

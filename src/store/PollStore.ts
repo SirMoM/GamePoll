@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { Answer, AnswerEvent, AnswerStatus, ClosedReason, Player, Poll } from "../poll/types";
+import { inTransaction } from "./transaction";
 
 type Row = Record<string, unknown>;
 
@@ -26,15 +27,7 @@ export class PollStore {
 
     /** Runs `fn` in one transaction; rolls back if it throws. */
     transaction<T>(fn: () => T): T {
-        this.db.exec("BEGIN");
-        try {
-            const result = fn();
-            this.db.exec("COMMIT");
-            return result;
-        } catch (error) {
-            this.db.exec("ROLLBACK");
-            throw error;
-        }
+        return inTransaction(this.db, fn);
     }
 
     insertPoll(p: Poll): void {

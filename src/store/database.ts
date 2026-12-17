@@ -13,10 +13,14 @@ export function databasePath(env: NodeJS.ProcessEnv = process.env): string {
 
 /** Opens (creating if needed) the store and brings its schema up to date. `:memory:` for tests. */
 export function openDatabase(path: string = databasePath()): DatabaseSync {
+    return openAndMigrate(path).db;
+}
+
+/** openDatabase that also reports the migration versions it applied (`npm run migrate`). */
+export function openAndMigrate(path: string = databasePath()): { db: DatabaseSync; applied: number[] } {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
     const db = new DatabaseSync(path);
     db.exec("PRAGMA foreign_keys = ON");
     db.exec("PRAGMA busy_timeout = 5000");
-    migrate(db);
-    return db;
+    return { db, applied: migrate(db) };
 }
