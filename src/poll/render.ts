@@ -24,6 +24,7 @@ export function renderPoll({ poll, answers, game, title }: RenderInput): PollRen
     const roster = answers.filter((a) => a.status === "roster").map((a) => a.userId);
     const backup = answers.filter((a) => a.status === "backup").map((a) => a.userId);
     const cap = game.rosterSize < 0 ? "∞" : String(game.rosterSize);
+    const closed = poll.closedAt !== null;
     const rosterName = poll.backupOnly ? BACKUP_ONLY_ROSTER_NAME : "Roster";
 
     return {
@@ -40,8 +41,8 @@ export function renderPoll({ poll, answers, game, title }: RenderInput): PollRen
             footer: null
         },
         buttons: [
-            { customId: BUTTON_IDS.roster, label: poll.backupOnly ? BACKUP_ONLY_ROSTER_NAME : "Bin dabei", style: "success", disabled: false },
-            { customId: BUTTON_IDS.backup, label: "Ich weiß nicht (Backup)", style: "secondary", disabled: false }
+            { customId: BUTTON_IDS.roster, label: poll.backupOnly ? BACKUP_ONLY_ROSTER_NAME : "Bin dabei", style: "success", disabled: closed },
+            { customId: BUTTON_IDS.backup, label: "Ich weiß nicht (Backup)", style: "secondary", disabled: closed }
         ]
     };
 }
